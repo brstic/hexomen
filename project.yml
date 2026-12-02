@@ -1,0 +1,127 @@
+name: Hexomen
+options:
+  bundleIdPrefix: app.hexomen
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    ARCHS: "$(ARCHS_STANDARD)"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "-"
+    MARKETING_VERSION: "0.9.0"
+    CURRENT_PROJECT_VERSION: "1"
+  configs:
+    Release:
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+targets:
+  HexomenCore:
+    type: framework
+    platform: macOS
+    sources:
+      - Sources/HexomenCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.hexomen.core
+        GENERATE_INFOPLIST_FILE: YES
+        DEFINES_MODULE: YES
+        SKIP_INSTALL: YES
+        # Static framework: linked into the app binary, so no dylib library-validation issues with
+        # ad-hoc signing and a single self-contained executable.
+        MACH_O_TYPE: staticlib
+        # Allows @testable core tests against the optimized Release build too.
+        ENABLE_TESTABILITY: YES
+  Hexomen:
+    type: application
+    platform: macOS
+    sources:
+      - Sources/Hexomen
+    dependencies:
+      - target: HexomenCore
+        embed: false
+        link: true
+    info:
+      path: Sources/Hexomen/Resources/Info.plist
+      properties:
+        CFBundleName: Hexomen
+        CFBundleDisplayName: Hexomen
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSPrincipalClass: Hexomen.HexomenApplication
+        LSMinimumSystemVersion: "14.0"
+        NSHumanReadableCopyright: "© 2026 Hexomen contributors"
+        LSApplicationCategoryType: public.app-category.developer-tools
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Binary Document
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.data, public.item]
+            NSDocumentClass: "$(PRODUCT_MODULE_NAME).HexDocument"
+        UTExportedTypeDeclarations: []
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.hexomen.Hexomen
+        PRODUCT_NAME: Hexomen
+        CODE_SIGN_ENTITLEMENTS: Sources/Hexomen/Resources/Hexomen.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
+  HexomenCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/HexomenCoreTests
+    dependencies:
+      - target: HexomenCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.hexomen.coretests
+  HexomenUITests:
+    # UI tests of the normal entry points. They drive the built app from outside through the macOS
+    # Accessibility API and real CGEvents, so they run under plain `xcodebuild test` without
+    # XCUITest's Automation Mode (which needs an admin password on this machine).
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/HexomenUITests
+    dependencies:
+      - target: Hexomen
+        embed: false
+        link: false
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.hexomen.uitests
+        TEST_HOST: ""
+        BUNDLE_LOADER: ""
+schemes:
+  Hexomen:
+    build:
+      targets:
+        Hexomen: all
+        HexomenCore: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - HexomenCoreTests
+        - HexomenUITests
+    profile:
+      config: Release
+    archive:
+      config: Release
+  HexomenCore:
+    build:
+      targets:
+        HexomenCore: all
+    test:
+      config: Debug
+      targets:
+        - HexomenCoreTests
