@@ -309,6 +309,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         case #selector(pasteWrite(_:)): return writable
         case #selector(fillSelection(_:)): return writable && hasSel
         case #selector(insertBytes(_:)): return writable && !m.isFixedSize
+        case #selector(deleteBlock(_:)): return writable && !m.isFixedSize && m.length > 0
         case #selector(saveSelectionAs(_:)), #selector(copyAsHex(_:)), #selector(copyAsText(_:)), #selector(copyAsCode(_:)), #selector(copyAsFormatted(_:)): return hasSel
         case #selector(toggleInsertMode(_:)): item.state = e.mode == .insert ? .on : .off; return writable && !m.isFixedSize
         case #selector(toggleFixedSize(_:)): item.state = m.isFixedSize ? .on : .off; return doc.addressedSegments == nil
@@ -380,6 +381,23 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             guard let self else { return }
             self.editor.select(range: r); self.hexView.ensureCaretVisible(); self.focusGrid()
             self.statusBar.showMessage("Selected \(SizeParser.describe(r.length)).")
+        }
+    }
+
+    /// Delete Block: choose a range by offsets or by size (like Select Block) and remove it in one undo step.
+    @objc func deleteBlock(_ sender: Any?) {
+        let e = editor
+        guard !e.model.isReadOnly else { statusBar.showMessage("The document is read-only."); NSSound.beep(); return }
+        guard !e.model.isFixedSize else { statusBar.showMessage("Lock File Size is on (⇧⌘L): deleting would change the size."); NSSound.beep(); return }
+        guard e.length > 0 else { statusBar.showMessage("The file is empty."); NSSound.beep(); return }
+        SelectBlockSheet.run(on: window, editor: e, name: doc.displayName ?? "Untitled", purpose: .delete) { [weak self] r in
+            guard let self else { return }
+            let before = e.length
+            self.editor.perform { try e.model.deleteSelection(ByteSelection(range: r)) }
+            if e.length == before - r.length {
+                self.hexView.ensureCaretVisible(); self.focusGrid()
+                self.statusBar.showMessage("Deleted \(SizeParser.describe(r.length)) at \(e.formatOffset(r.lowerBound)) · size \(SizeParser.human(before)) → \(SizeParser.human(e.length)). ⌘Z undoes it.")
+            }
         }
     }
 

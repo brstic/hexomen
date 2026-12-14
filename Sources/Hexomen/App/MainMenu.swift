@@ -87,6 +87,7 @@ enum MainMenu {
             item("Delete", #selector(NSText.delete(_:))),
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
             item("Select Block…", #selector(W.selectBlock(_:)), "e"),
+            item("Delete Block…", #selector(W.deleteBlock(_:)), "e", [.command, .shift]),
             .separator(),
             {
                 let i = NSMenuItem(title: "Copy As", action: nil, keyEquivalent: "")
@@ -251,7 +252,8 @@ enum ShortcutReference {
       ⌘Home ⌘End       Start / end of document (⌘↑ ⌘↓ too)
       Page Up / Down   Move one screen, keeping the column
       ⌘L               Go To offset (hex, decimal, octal; +/− relative; “end-…” from EOF)
-      ⌘E               Select Block (start + inclusive end, or start + length)
+      ⌘E               Select Block (by offsets or by size, e.g. 0 + 128 KB)
+      ⇧⌘E              Delete Block (same, removes the range in one undo step)
       ⌘A               Select all
       ⇧⌘0…9            Set / clear bookmark 0…9 at the caret
       ⌘0…9             Go to bookmark 0…9

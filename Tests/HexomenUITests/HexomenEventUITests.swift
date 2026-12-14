@@ -65,6 +65,13 @@ final class HexomenEventUITests: XCTestCase {
         XCTAssertEqual(try run(f, "key:cmd+e;wait:0.3;field:start=0;field:endOrLength=1;popup:valueUnit=1;button:formOK")["selection"], "0..<1024")
     }
 
+    func testDeleteBlockBySize() throws {
+        let f = try fixture("del.bin", (0..<4096).map { UInt8($0 & 0xFF) })
+        let st = try run(f, "key:cmd+shift+e;wait:0.3;field:start=0;field:endOrLength=1;popup:valueUnit=1;button:formOK;wait:0.3")
+        XCTAssertEqual(st["length"], "3072")
+        XCTAssertEqual(st["bytes"]?.prefix(11), "00 01 02 03")
+    }
+
     func testFindAllAndReplaceAllSheets() throws {
         let f = try fixture("e.bin", Array("xx hello yy Hello".utf8))
         XCTAssertEqual(try run(f, "key:cmd+f;wait:0.3;tab:0;field:findText=hello;button:findAllButton;wait:0.8")["searchResults"], "2")

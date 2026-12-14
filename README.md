@@ -93,6 +93,7 @@ icon, or with `open -a Hexomen file.bin`.
 | `⌘V` / `⌘B` | Paste Insert / Paste Write |
 | `⌘L` / `⌘E` | Go To offset / Select Block by offsets or by size (e.g. 0 + 128 KB) |
 | `⌃⌘I` | Insert bytes (any size, with presets such as "double the file size") |
+| `⇧⌘E` | Delete Block by offsets or by size (e.g. the first 128 KB) |
 | `⌘F`, `⌘G`, `⇧⌘G`, `⌥⌘F` | Find, next, previous, replace |
 | `⇧⌘0–9` / `⌘0–9` | Set / jump to a bookmark |
 | `⇧⌘K` / `⇧⌘T` / `⌥⌘K` | Checksums / statistics / compare |

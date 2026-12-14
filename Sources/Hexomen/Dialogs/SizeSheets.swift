@@ -345,12 +345,15 @@ enum InsertBytesSheet {
 // MARK: - Select Block
 
 enum SelectBlockSheet {
-    static func run(on window: NSWindow?, editor e: EditorController, name: String, commit: @escaping (Range<Int64>) -> Void) {
+    enum Purpose { case select, delete }
+
+    static func run(on window: NSWindow?, editor e: EditorController, name: String, purpose: Purpose = .select, commit: @escaping (Range<Int64>) -> Void) {
         let len = e.length
         let s = e.selection
         let caret = e.caret
         let radixes: [NumberParser.Radix] = [.hex, .decimal, .octal]
-        let sh = DesignedSheet(title: "Select Block", subtitle: "“\(name)” · \(SizeParser.describe(len))", okTitle: "Select")
+        let deleting = purpose == .delete
+        let sh = DesignedSheet(title: deleting ? "Delete Block" : "Select Block", subtitle: "“\(name)” · \(SizeParser.describe(len))", okTitle: deleting ? "Delete" : "Select")
         let w = sh.innerWidth
 
         let startUnit = sh.segmented("startUnit", ["B", "KB", "MB", "GB"], selected: 0)
@@ -380,7 +383,7 @@ enum SelectBlockSheet {
             sh.pill("presetCaretToEnd", "Caret → end") { pick(caret, len - caret) },
             sh.pill("presetStartToCaret", "Start → caret") { pick(0, caret) },
         ], perRow: 4)
-        sh.section("Select", [mode, sh.row([value, valueUnit], spacing: 10), presets])
+        sh.section(deleting ? "Delete" : "Select", [mode, sh.row([value, valueUnit], spacing: 10), presets])
 
         let radix = sh.segmented("radix", ["Hex", "Decimal", "Octal"], selected: radixes.firstIndex(of: e.options.radix.parserRadix) ?? 0)
         radix.controlSize = .small
@@ -412,10 +415,15 @@ enum SelectBlockSheet {
             guard a <= len else { card.error("The start is past the end of the file (\(SizeParser.describe(len)))."); return false }
             guard end <= len else { card.error("The block ends at \(SizeParser.describe(end)), but the file has only \(SizeParser.describe(len))."); return false }
             guard end > a else { card.error("The block is empty."); return false }
-            card.ok("\(e.formatOffset(a)) – \(e.formatOffset(end - 1))",
-                    "\(SizeParser.describe(end - a)) of \(SizeParser.human(len)) (\(String(format: "%.1f", Double(end - a) * 100 / Double(max(1, len))))%)")
+            let pct = String(format: "%.1f", Double(end - a) * 100 / Double(max(1, len)))
+            if deleting {
+                card.ok("\(SizeParser.human(len))  →  \(SizeParser.human(len - (end - a)))",
+                        "Deletes \(e.formatOffset(a)) – \(e.formatOffset(end - 1)): \(SizeParser.describe(end - a)) (\(pct)% of the file). Later bytes move up; ⌘Z undoes it in one step.")
+            } else {
+                card.ok("\(e.formatOffset(a)) – \(e.formatOffset(end - 1))", "\(SizeParser.describe(end - a)) of \(SizeParser.human(len)) (\(pct)%)")
+            }
             let t = Double(max(1, len))
-            card.bar.segments = [.init(from: Double(a) / t, to: Double(end) / t, color: NSColor.controlAccentColor)]
+            card.bar.segments = [.init(from: Double(a) / t, to: Double(end) / t, color: deleting ? NSColor.systemRed : NSColor.controlAccentColor)]
             card.bar.leftCaption = "0"
             card.bar.rightCaption = SizeParser.human(len)
             result = a..<end
