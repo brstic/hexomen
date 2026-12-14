@@ -141,9 +141,10 @@ final class HexomenUITests: XCTestCase {
     func testSelectBlockSheetInclusiveEnd() {
         XCTAssertTrue(press(menuItem("Edit", "Select Block…")))
         XCTAssertTrue(waitFor(3) { self.element("start") != nil })
-        setValue("start", "F"); setValue("endOrLength", "10")
+        // Default mode is "Length": start 0xF, length 2 → bytes 0xF and 0x10.
+        setValue("start", "F"); setValue("endOrLength", "2")
         let readBack = ["start", "endOrLength"].map { self.element($0).flatMap { self.attr($0, kAXValueAttribute) as? String } ?? "nil" }
-        XCTAssertEqual(readBack, ["F", "10"])
+        XCTAssertEqual(readBack, ["F", "2"])
         XCTAssertTrue(press(element("formOK")))
         XCTAssertTrue(waitFor(2) { self.gridValue.contains("selection 2 bytes from 0000000F to 00000010") }, gridValue)
     }

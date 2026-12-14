@@ -44,6 +44,7 @@ final class FormSheet: NSObject, NSWindowDelegate {
             stack.topAnchor.constraint(equalTo: content.topAnchor), stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             content.widthAnchor.constraint(equalToConstant: width),
             buttons.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -40),
+            grid.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -40),
             errorLabel.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -40),
         ])
         window.contentView = content
@@ -54,6 +55,12 @@ final class FormSheet: NSObject, NSWindowDelegate {
         l.alignment = .right
         grid.addRow(with: [l, view])
         grid.column(at: 0).xPlacement = .trailing
+        // Label column only as wide as its longest label; the controls get the rest (no empty gutter).
+        let labelWidth = grid.column(at: 0).numberOfCells > 0
+            ? (0..<grid.numberOfRows).compactMap { (grid.cell(atColumnIndex: 0, rowIndex: $0).contentView as? NSTextField)?.intrinsicContentSize.width }.max() ?? 80
+            : 80
+        grid.column(at: 0).width = max(60, labelWidth)
+        grid.column(at: 1).xPlacement = .leading
     }
 
     @discardableResult

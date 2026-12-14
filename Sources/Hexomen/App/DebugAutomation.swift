@@ -148,11 +148,13 @@ enum DebugAutomation {
             if let root = window.attachedSheet?.contentView, let f = findView(root, id: kv[0]) as? NSTextField {
                 f.stringValue = kv.count > 1 ? kv[1] : ""
                 NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: f)
+                // Designed sheets observe the field directly; FormSheet fields too.
             }
         case "popup":
             let kv = arg.split(separator: "=", maxSplits: 1).map(String.init)
-            if let root = window.attachedSheet?.contentView, let p = findView(root, id: kv[0]) as? NSPopUpButton, let i = Int(kv[1]) {
-                p.selectItem(at: i); _ = p.target?.perform(p.action, with: p)
+            if let root = window.attachedSheet?.contentView, let i = Int(kv[1]) {
+                if let p = findView(root, id: kv[0]) as? NSPopUpButton { p.selectItem(at: i); _ = p.target?.perform(p.action, with: p) }
+                else if let c = findView(root, id: kv[0]) as? NSSegmentedControl { c.selectedSegment = i; _ = c.target?.perform(c.action, with: c) }
             }
         case "tab":
             if let root = window.attachedSheet?.contentView, let t = findView(root, id: "findTabs") as? NSTabView, let i = Int(arg) { t.selectTabViewItem(at: i) }
@@ -271,6 +273,12 @@ enum DebugAutomation {
             case "comparePrevious": CompareWindowController.current?.previousDifference(nil)
             case "sheetShot":
                 if let sh = wc.window?.attachedSheet { capture(sh, to: arg) }
+            case "sheetShotCache":
+                // AppKit's own rendering path (includes layer-backed controls such as segmented controls).
+                if let v = wc.window?.attachedSheet?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+                    v.cacheDisplay(in: v.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: arg))
+                }
             case "compareShot":
                 if let w = CompareWindowController.current?.window { capture(w, to: arg) }
             case "printPDF":

@@ -61,7 +61,8 @@ final class HexomenEventUITests: XCTestCase {
     func testGoToAndSelectBlockSheets() throws {
         let f = try fixture("d.bin", [UInt8](repeating: 0, count: 0x400))
         XCTAssertEqual(try run(f, "key:cmd+l;wait:0.3;field:offset=25F;button:formOK")["caret"], "607")
-        XCTAssertEqual(try run(f, "key:cmd+e;wait:0.3;field:start=25F;field:endOrLength=25F;button:formOK")["selection"], "607..<608")
+        XCTAssertEqual(try run(f, "key:cmd+e;wait:0.3;field:start=25F;popup:mode=0;field:endOrLength=25F;button:formOK")["selection"], "607..<608")
+        XCTAssertEqual(try run(f, "key:cmd+e;wait:0.3;field:start=0;field:endOrLength=1;popup:valueUnit=1;button:formOK")["selection"], "0..<1024")
     }
 
     func testFindAllAndReplaceAllSheets() throws {
