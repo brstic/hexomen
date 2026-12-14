@@ -369,36 +369,84 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         return a.runModal() == .alertFirstButtonReturn
     }
 
+    /// Expresses a byte count in the largest unit that divides it exactly ("512" + KB), for presets.
+    static func bestUnit(_ n: Int64) -> (String, SizeUnit) {
+        for u in [SizeUnit.gb, .mb, .kb] where n >= u.multiplier && n % u.multiplier == 0 { return ("\(n / u.multiplier)", u) }
+        return ("\(n)", .bytes)
+    }
+
     @objc func selectBlock(_ sender: Any?) {
         let e = editor
-        let radix = e.options.radix.parserRadix
         let s = e.selection
-        let f = FormSheet(title: "Select Block")
-        f.text("start", label: "Start offset:", value: e.formatOffsetPlain(s.range.lowerBound))
-        f.popup("mode", label: "Specify:", items: ["End offset (inclusive)", "Length"])
-        f.text("endOrLength", label: "End / length:", value: s.isEmpty ? "" : e.formatOffsetPlain(s.range.upperBound - 1))
-        f.popup("radix", label: "Numbers are:", items: ["Hexadecimal", "Decimal", "Octal"], selected: [NumberParser.Radix.hex, .decimal, .octal].firstIndex(of: radix) ?? 0)
-        f.note("Example: start 25F and inclusive end 25F select one byte.")
+        let len = e.length
+        let radixes: [NumberParser.Radix] = [.hex, .decimal, .octal]
+        let f = FormSheet(title: "Select Block", okTitle: "Select", width: 500)
+        f.popup("preset", label: "Quick:", items: ["Custom", "Whole file", "First 64 KB", "First 128 KB", "First 512 KB", "First 1 MB",
+                                                   "From the caret to the end", "From the start to the caret"])
+        f.textWithUnit("start", label: "Start:", value: e.formatOffsetPlain(s.range.lowerBound), unitKey: "startUnit", placeholder: "0, 25F, 64k, 1 MB")
+        f.popup("mode", label: "Then:", items: ["End offset (inclusive)", "Length (size)", "End offset (exclusive)"])
+        f.textWithUnit("endOrLength", label: "End / length:", value: s.isEmpty ? "" : e.formatOffsetPlain(s.range.upperBound - 1),
+                       unitKey: "valueUnit", placeholder: "e.g. 128 KB or 1FFFF")
+        f.popup("radix", label: "Plain numbers:", items: ["Hexadecimal", "Decimal", "Octal"], selected: radixes.firstIndex(of: e.options.radix.parserRadix) ?? 0)
+        let preview = f.note("")
+        f.note("Sizes accept units: 128k, 128 KB, 1.5 MB, 0x20000. Example: Start 0, Then Length, 128 KB selects the first 128 KB.")
         var result: Range<Int64>?
-        f.run(on: window, validate: {
-            let r = [NumberParser.Radix.hex, .decimal, .octal][f.index("radix")]
-            guard let start = NumberParser.parseOffset(f.string("start"), defaultRadix: r) else { return "Enter a valid start offset." }
-            guard let v = NumberParser.parseOffset(f.string("endOrLength"), defaultRadix: r) else { return "Enter a valid \(f.index("mode") == 0 ? "end offset" : "length")." }
-            let end: Int64
-            if f.index("mode") == 0 {
-                guard v >= start else { return "The end offset must not be before the start." }
-                let (x, o) = v.addingReportingOverflow(1); if o { return "The end offset is too large." }
-                end = x
-            } else {
-                let (x, o) = start.addingReportingOverflow(v); if o { return "The length is too large." }
-                end = x
+        var lastPreset = 0
+        func compute() -> Result<Range<Int64>, String> {
+            let r = radixes[f.index("radix")]
+            guard case let .success(start) = SizeParser.parse(f.string("start"), defaultUnit: f.unit("startUnit"), radix: r) else { return .failure("Enter a valid start (e.g. 0, 25F or 64 KB).") }
+            let v: Int64
+            switch SizeParser.parse(f.string("endOrLength"), defaultUnit: f.unit("valueUnit"), radix: r) {
+            case let .success(x): v = x
+            case let .failure(err): return .failure(err == .empty ? "Enter an end offset or a length." : err.description)
             }
-            guard start <= e.length, end <= e.length else { return "The block runs past the end of the document (length \(e.length) bytes)." }
-            result = start..<end
-            return nil
+            let end: Int64
+            switch f.index("mode") {
+            case 0:
+                guard v >= start else { return .failure("The end offset must not be before the start.") }
+                end = v + 1
+            case 1:
+                let (x, o) = start.addingReportingOverflow(v); if o { return .failure("The length is too large.") }
+                end = x
+            default:
+                guard v >= start else { return .failure("The end offset must not be before the start.") }
+                end = v
+            }
+            guard start <= len else { return .failure("The start is past the end of the file (\(SizeParser.describe(len))).") }
+            guard end <= len else { return .failure("The block runs past the end of the file: it ends at \(SizeParser.describe(end)), the file has \(SizeParser.describe(len)).") }
+            return .success(start..<end)
+        }
+        let update = {
+            let p = f.index("preset")
+            if p != lastPreset, p > 0 {
+                let caret = e.caret
+                let presets: [Int64?] = [nil, len, 64 << 10, 128 << 10, 512 << 10, 1 << 20, nil, nil]
+                var start: Int64 = 0, length: Int64 = 0
+                if p == 6 { start = caret; length = len - caret }
+                else if p == 7 { start = 0; length = caret }
+                else if let n = presets[p] { length = min(n, len) }
+                f.set("start", e.formatOffsetPlain(start)); f.select("startUnit", 0)
+                f.select("mode", 1)
+                let (v, u) = Self.bestUnit(length)
+                f.select("valueUnit", u.rawValue)
+                f.set("endOrLength", u == .bytes ? String(length, radix: radixes[f.index("radix")].rawValue, uppercase: true) : v)
+            }
+            lastPreset = p
+            switch compute() {
+            case let .success(r):
+                preview.stringValue = r.isEmpty ? "Selects nothing (caret at \(e.formatOffset(r.lowerBound)))."
+                    : "Selects \(e.formatOffset(r.lowerBound))–\(e.formatOffset(r.upperBound - 1)) · \(SizeParser.describe(r.length))"
+                preview.textColor = .secondaryLabelColor
+            case let .failure(m):
+                preview.stringValue = m; preview.textColor = .systemOrange
+            }
+        }
+        f.run(on: window, onChange: update, validate: {
+            switch compute() { case let .success(r): result = r; return nil; case let .failure(m): return m }
         }, commit: { [weak self] in
-            guard let r = result else { return }
-            self?.editor.select(range: r); self?.hexView.ensureCaretVisible(); self?.focusGrid()
+            guard let r = result, let self else { return }
+            self.editor.select(range: r); self.hexView.ensureCaretVisible(); self.focusGrid()
+            self.statusBar.showMessage("Selected \(SizeParser.describe(r.length)).")
         })
     }
 
@@ -474,25 +522,90 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     @objc func insertBytes(_ sender: Any?) {
         let e = editor
-        let f = FormSheet(title: "Insert Bytes")
-        f.text("count", label: "Byte count:", value: "16")
-        f.popup("radix", label: "Count is:", items: ["Decimal", "Hexadecimal", "Octal"])
-        f.text("pattern", label: "Fill pattern:", value: "00", placeholder: "hex bytes, e.g. FF or DE AD")
-        f.note("Inserted at \(e.formatOffset(e.selection.isEmpty ? e.caret : e.selection.range.lowerBound)).")
-        var count: Int64 = 0, pattern: [UInt8] = []
-        f.run(on: window, validate: {
-            let r = [NumberParser.Radix.decimal, .hex, .octal][f.index("radix")]
-            guard let c = NumberParser.parseOffset(f.string("count"), defaultRadix: r), c > 0 else { return "Enter a byte count greater than zero." }
-            guard c <= Int64.max - e.length else { return "The resulting file would be too large." }
-            switch self.parsePattern(f.string("pattern"), text: false) {
-            case let .success(p): if p.isEmpty { return "The pattern is empty." }; pattern = p
-            case let .failure(m): return m
+        guard !e.model.isReadOnly else { statusBar.showMessage("The document is read-only."); NSSound.beep(); return }
+        guard !e.model.isFixedSize else { statusBar.showMessage("Lock File Size is on (⇧⌘L): inserting would change the size."); NSSound.beep(); return }
+        let len = e.length
+        let caret = e.selection.isEmpty ? e.caret : e.selection.range.lowerBound
+        let f = FormSheet(title: "Insert Bytes", okTitle: "Insert", width: 520)
+        f.popup("preset", label: "Quick:", items: ["Custom", "Double the file size", "Add 64 KB", "Add 512 KB", "Add 1 MB",
+                                                   "Pad to the next 64 KB", "Pad to the next 1 MB", "Pad to the next power of two"])
+        f.popup("how", label: "Mode:", items: ["Insert this amount", "Grow the file to this total size"])
+        f.textWithUnit("count", label: "Amount:", value: "16", unitKey: "unit", placeholder: "e.g. 512 KB, 0x200, 1.5 MB")
+        f.popup("where", label: "Position:", items: ["At the caret (\(e.formatOffset(caret)))", "At the start of the file",
+                                                     "At the end of the file (append)", "At this offset:"])
+        f.text("offset", label: "Offset:", value: e.formatOffsetPlain(caret), placeholder: "hex offset, or 256k")
+        f.popup("fill", label: "Fill with:", items: ["Hex bytes (repeating pattern)", "Text (repeating)"])
+        f.text("pattern", label: "Pattern:", value: "00", placeholder: "00, FF (erased flash), DE AD BE EF")
+        let preview = f.note("")
+        f.note("Amounts accept units: 512k, 512 KB, 1.5 MB, 0x80000. The bytes are added as a pattern, so even very large inserts are instant and undo in one step.")
+        var plan: (at: Int64, count: Int64, pattern: [UInt8])?
+        var lastPreset = 0
+        func compute() -> Result<(Int64, Int64, [UInt8]), String> {
+            let amount: Int64
+            switch SizeParser.parse(f.string("count"), defaultUnit: f.unit("unit"), radix: .decimal) {
+            case let .success(x): amount = x
+            case let .failure(err): return .failure(err == .empty ? "Enter an amount (e.g. 512 KB)." : err.description)
             }
-            count = c
-            return nil
+            let count: Int64
+            if f.index("how") == 0 {
+                guard amount > 0 else { return .failure("The amount must be greater than zero.") }
+                count = amount
+            } else {
+                guard amount > len else { return .failure("The file already has \(SizeParser.describe(len)); enter a larger total size.") }
+                count = amount - len
+            }
+            guard count <= Int64.max - len else { return .failure("The resulting file would be too large.") }
+            let at: Int64
+            switch f.index("where") {
+            case 0: at = caret
+            case 1: at = 0
+            case 2: at = len
+            default:
+                guard case let .success(o) = SizeParser.parse(f.string("offset"), defaultUnit: .bytes, radix: e.options.radix.parserRadix) else { return .failure("Enter a valid offset.") }
+                guard o <= len else { return .failure("The offset is past the end of the file (\(SizeParser.describe(len))).") }
+                at = o
+            }
+            let pattern: [UInt8]
+            switch self.parsePattern(f.string("pattern"), text: f.index("fill") == 1) {
+            case let .success(p): if p.isEmpty { return .failure("The fill pattern is empty.") }; pattern = p
+            case let .failure(m): return .failure(m)
+            }
+            return .success((at, count, pattern))
+        }
+        let update = {
+            let p = f.index("preset")
+            if p != lastPreset, p > 0 {
+                func roundUp(_ n: Int64, _ m: Int64) -> Int64 { n % m == 0 ? n + m : (n / m + 1) * m }
+                var nextPow: Int64 = 1; while nextPow <= len { nextPow <<= 1 }
+                let (mode, value): (Int, Int64) = [
+                    (0, len), (0, len), (0, 64 << 10), (0, 512 << 10), (0, 1 << 20),
+                    (1, roundUp(len, 64 << 10)), (1, roundUp(len, 1 << 20)), (1, nextPow),
+                ][p]
+                f.select("how", mode)
+                let (v, u) = Self.bestUnit(max(1, value))
+                f.set("count", v); f.select("unit", u.rawValue)
+                f.select("where", 2)   // presets append at the end of the file
+            }
+            lastPreset = p
+            f.setEnabled("offset", f.index("where") == 3)
+            switch compute() {
+            case let .success((at, count, _)):
+                preview.stringValue = "Inserts \(SizeParser.describe(count)) at \(e.formatOffset(at)). File size: \(SizeParser.human(len)) → \(SizeParser.describe(len + count))."
+                preview.textColor = .secondaryLabelColor
+            case let .failure(m):
+                preview.stringValue = m; preview.textColor = .systemOrange
+            }
+        }
+        f.run(on: window, onChange: update, validate: {
+            switch compute() { case let .success(x): plan = x; return nil; case let .failure(m): return m }
         }, commit: { [weak self] in
-            let at = e.selection.isEmpty ? e.caret : e.selection.range.lowerBound
-            self?.editor.perform { try e.model.insertBytes(at: at, count: count, pattern: pattern, selection: e.selection) }
+            guard let self, let pl = plan else { return }
+            let before = e.length
+            self.editor.perform { try e.model.insertBytes(at: pl.at, count: pl.count, pattern: pl.pattern, selection: e.selection) }
+            if e.length == before + pl.count {
+                self.hexView.ensureCaretVisible()
+                self.statusBar.showMessage("Inserted \(SizeParser.describe(pl.count)) at \(e.formatOffset(pl.at)) · size \(SizeParser.human(before)) → \(SizeParser.human(e.length)). ⌘Z undoes it.")
+            }
         })
     }
 

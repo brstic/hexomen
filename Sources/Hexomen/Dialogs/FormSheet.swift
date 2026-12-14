@@ -102,6 +102,32 @@ final class FormSheet: NSObject, NSWindowDelegate {
 
     func custom(_ label: String, _ view: NSView) { addRow(label, view) }
 
+    /// A text field with a unit popup next to it (bytes / KB / MB / GB).
+    @discardableResult
+    func textWithUnit(_ key: String, label: String, value: String = "", unitKey: String, unit: SizeUnit = .bytes,
+                      placeholder: String = "", width: CGFloat = 160) -> NSTextField {
+        let f = NSTextField(string: value)
+        f.placeholderString = placeholder
+        f.widthAnchor.constraint(equalToConstant: width).isActive = true
+        f.setAccessibilityIdentifier(key); f.setAccessibilityLabel(label)
+        f.target = self; f.action = #selector(changed)
+        NotificationCenter.default.addObserver(self, selector: #selector(changed), name: NSControl.textDidChangeNotification, object: f)
+        let p = NSPopUpButton()
+        p.addItems(withTitles: SizeUnit.allCases.map(\.title))
+        p.selectItem(at: unit.rawValue)
+        p.target = self; p.action = #selector(changed)
+        p.setAccessibilityIdentifier(unitKey); p.setAccessibilityLabel(label + " unit")
+        let row = NSStackView(views: [f, p]); row.spacing = 6
+        addRow(label, row)
+        fields[key] = f; fields[unitKey] = p
+        return f
+    }
+
+    func unit(_ key: String) -> SizeUnit { SizeUnit(rawValue: index(key)) ?? .bytes }
+    func set(_ key: String, _ value: String) { (fields[key] as? NSTextField)?.stringValue = value }
+    func select(_ key: String, _ i: Int) { (fields[key] as? NSPopUpButton)?.selectItem(at: i) }
+    func setEnabled(_ key: String, _ on: Bool) { fields[key]?.isEnabled = on }
+
     func string(_ key: String) -> String { (fields[key] as? NSTextField)?.stringValue ?? "" }
     func index(_ key: String) -> Int { (fields[key] as? NSPopUpButton)?.indexOfSelectedItem ?? 0 }
     func bool(_ key: String) -> Bool { (fields[key] as? NSButton)?.state == .on }

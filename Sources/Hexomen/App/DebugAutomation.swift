@@ -269,6 +269,8 @@ enum DebugAutomation {
                 }
             case "compareNext": CompareWindowController.current?.nextDifference(nil)
             case "comparePrevious": CompareWindowController.current?.previousDifference(nil)
+            case "sheetShot":
+                if let sh = wc.window?.attachedSheet { capture(sh, to: arg) }
             case "compareShot":
                 if let w = CompareWindowController.current?.window { capture(w, to: arg) }
             case "printPDF":

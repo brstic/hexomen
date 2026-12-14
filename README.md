@@ -28,7 +28,7 @@ safely, and read the bytes in a layout that will look familiar if you have used 
 |  |  |
 |---|---|
 | ⚡️ **Huge files, instantly** | An 8 GiB file opens and responds to a click in about 0.2 s. Bytes are read on demand, never loaded whole, and memory stays around 40 MiB above baseline while scrolling. |
-| ✍️ **Safe editing** | Overwrite and insert modes, nibble-level typing, and separate **Paste Insert** (⌘V) and **Paste Write** (⌘B). Fill and insert patterns, unlimited undo, and an optional **file-size lock** for firmware images. |
+| ✍️ **Safe editing** | Overwrite and insert modes, nibble-level typing, and separate **Paste Insert** (⌘V) and **Paste Write** (⌘B). Insert bytes in **B, KB, MB or GB** (e.g. +512 KB, "grow to 1 MB", "pad to the next 64 KB"), fill patterns, unlimited undo, and an optional **file-size lock** for firmware images. |
 | 💾 **Saves you can trust** | Writes a temporary copy, verifies it, then swaps it into place atomically. Permissions, extended attributes, symlinks and sparse files are kept, and hard links ask before changing anything. |
 | 🔍 **Real search** | Text in ASCII, Windows-1252, CP437, MacRoman, EBCDIC, UTF-8 and UTF-16; hex bytes; integers of any width and byte order; IEEE floats. Find All, Replace All as one undo step, and matches that span chunk boundaries are found. |
 | 🧪 **Data Inspector** | 8/16/24/32/64-bit integers, LEB128, Float32/64, characters, UTF-8/16, DOS, Unix, FILETIME and OLE dates, GUIDs and an x86 instruction preview. Every value can be edited in place. |
@@ -91,7 +91,8 @@ icon, or with `open -a Hexomen file.bin`.
 | `0–9 A–F` | Type a byte in the hex pane (first digit previews, second commits) |
 | `Tab` | Switch between the hex and text pane |
 | `⌘V` / `⌘B` | Paste Insert / Paste Write |
-| `⌘L` / `⌘E` | Go To offset / Select Block (start + end or length) |
+| `⌘L` / `⌘E` | Go To offset / Select Block by offsets or by size (e.g. 0 + 128 KB) |
+| `⌃⌘I` | Insert bytes (any size, with presets such as "double the file size") |
 | `⌘F`, `⌘G`, `⇧⌘G`, `⌥⌘F` | Find, next, previous, replace |
 | `⇧⌘0–9` / `⌘0–9` | Set / jump to a bookmark |
 | `⇧⌘K` / `⇧⌘T` / `⌥⌘K` | Checksums / statistics / compare |
