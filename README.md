@@ -32,10 +32,28 @@ safely, and read the bytes in a layout that will look familiar if you have used 
 | 💾 **Saves you can trust** | Writes a temporary copy, verifies it, then swaps it into place atomically. Permissions, extended attributes, symlinks and sparse files are kept, and hard links ask before changing anything. |
 | 🔍 **Real search** | Text in ASCII, Windows-1252, CP437, MacRoman, EBCDIC, UTF-8 and UTF-16; hex bytes; integers of any width and byte order; IEEE floats. Find All, Replace All as one undo step, and matches that span chunk boundaries are found. |
 | 🧪 **Data Inspector** | 8/16/24/32/64-bit integers, LEB128, Float32/64, characters, UTF-8/16, DOS, Unix, FILETIME and OLE dates, GUIDs and an x86 instruction preview. Every value can be edited in place. |
-| 🧮 **Analysis** | CRC-8/16/32/64 (catalogue presets plus custom), MD2/MD4/MD5, SHA-1/256/384/512, additive checksums, a byte histogram with entropy, and side-by-side compare. |
+| 🧮 **Analysis** | CRC-8/16/32/64 (catalogue presets plus custom), MD2/MD4/MD5, SHA-1/256/384/512, additive checksums, a byte histogram with entropy, and a **smart side-by-side compare** that re-aligns after inserted or deleted bytes. |
 | 🔌 **Firmware formats** | Intel HEX and Motorola S-record import and export, with gaps folded and real addresses shown. Export to C, C#, Java, Pascal, VB.NET and PureBasic, or to text, HTML, RTF and TeX dumps. |
 | 🛠 **Tools** | Split and join, disk images with sector navigation, read-only devices, Mach-O and ELF core snapshots, bookmarks ⇧⌘0–9 / ⌘0–9, and printing with preview. |
 | 🎨 **Easy on the eyes** | **Classic** theme (white page, blue offsets, alternating column colours, Courier New), plus a **Dark** theme and a **Follow macOS** option. |
+
+## Compare
+
+<img src="docs/screenshots/compare.png" width="900" alt="Smart compare">
+
+Open two files and choose **Analysis ▸ Compare** (⌥⌘K).
+
+* **Smart mode** re-aligns after inserted or deleted bytes. An insertion is one green "inserted" range,
+  not thousands of false differences.
+* **Positional mode** compares byte *n* with byte *n*.
+* **Both grids scroll in sync** and stay aligned across insertions.
+* **Colours:** changed bytes are orange, bytes only in the right file green, bytes only in the left file red.
+  A bar marks where bytes are missing on the other side.
+* **Navigation:** the map on the right edge shows every difference and jumps on click. The list shows
+  offsets, lengths and the bytes on both sides. Use ⌥⌘] / ⌥⌘[ for next and previous; the counter shows
+  "3 / 17".
+* **Copy Report** puts the full list on the clipboard. Unsaved edits are included, and **Recompare**
+  refreshes after you edit.
 
 ## Screenshots
 

@@ -261,11 +261,16 @@ enum DebugAutomation {
                 let url = URL(fileURLWithPath: arg)
                 wc.document?.save(to: url, ofType: "public.data", for: .saveAsOperation) { err in if let err { NSLog("saveAs failed: %@", "\(err)") } }
             case "save": (wc.document as? NSDocument)?.save(nil as Any?)
-            case "compareWith":
+            case "compareWith", "compareWithPositional":
                 let url = URL(fileURLWithPath: arg)
+                let mode: CompareMode = parts[0] == "compareWith" ? .smart : .positional
                 NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { d, _, _ in
-                    if let other = d as? HexDocument { wc.runCompare(left: wc.doc, right: other) }
+                    if let other = d as? HexDocument { wc.runCompare(left: wc.doc, right: other, mode: mode) }
                 }
+            case "compareNext": CompareWindowController.current?.nextDifference(nil)
+            case "comparePrevious": CompareWindowController.current?.previousDifference(nil)
+            case "compareShot":
+                if let w = CompareWindowController.current?.window { capture(w, to: arg) }
             case "printPDF":
                 let info = wc.doc.printInfo.copy() as! NSPrintInfo
                 info.jobDisposition = .save
@@ -299,7 +304,12 @@ enum DebugAutomation {
         s += "frames: hex=\(wc.hexView.frame) inspector=\(wc.inspector.frame) hidden=\(wc.inspector.isHidden) results=\(wc.results.frame) hidden=\(wc.results.isHidden) window=\(wc.window?.frame ?? .zero)\n"
         for r in wc.results.checksums.rows { s += "checksum=\(r.columns[0])=\(r.columns[1])\n" }
         s += "compareRows=\(wc.compareDiffs.count)\n"
-        for d in wc.compareDiffs.prefix(20) { s += "diff=\(d.leftOffset),\(d.leftLength),\(d.rightOffset),\(d.rightLength)\n" }
+        for d in wc.compareDiffs.prefix(20) { s += "diff=\(d.leftOffset),\(d.leftLength),\(d.rightOffset),\(d.rightLength),\(d.kind.rawValue)\n" }
+        if let c = CompareWindowController.current {
+            s += "compareWindowDiffs=\(c.diffs.count) compareIndex=\(c.currentIndex.map { "\($0 + 1)" } ?? "none") compareMode=\(c.mode.shortTitle)\n"
+            s += "compareGridHeight=\(Int(c.leftView.frame.height)) compareListHeight=\(Int(c.listHeight))\n"
+            s += "compareLeftTop=\(c.leftView.topRow) compareRightTop=\(c.rightView.topRow)\n"
+        }
         s += "statsSummary=\(wc.results.stats.summary.stringValue)\n"
         s += "documents=\(NSDocumentController.shared.documents.compactMap { $0.fileURL?.lastPathComponent }.sorted().joined(separator: ","))\n"
         s += "segments=\(wc.doc.addressedSegments?.map { "\(String($0.address, radix: 16)):\($0.length)" }.joined(separator: ",") ?? "none")\n"

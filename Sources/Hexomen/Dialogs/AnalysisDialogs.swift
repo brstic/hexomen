@@ -69,13 +69,15 @@ final class FlippedView: NSView { override var isFlipped: Bool { true } }
 
 /// Chooses the two documents to compare (open documents or files on disk).
 enum CompareSheet {
-    static func run(on window: NSWindow?, current: HexDocument, completion: @escaping (HexDocument, HexDocument) -> Void) {
+    static func run(on window: NSWindow?, current: HexDocument, completion: @escaping (HexDocument, HexDocument, CompareMode) -> Void) {
         let docs = NSDocumentController.shared.documents.compactMap { $0 as? HexDocument }
         let names = docs.map { $0.displayName ?? "Untitled" }
         let f = FormSheet(title: "Compare", okTitle: "Compare")
         f.popup("left", label: "Left:", items: names + ["Choose File…"], selected: docs.firstIndex(of: current) ?? 0)
         f.popup("right", label: "Right:", items: names + ["Choose File…"], selected: docs.count > 1 ? (docs.firstIndex(of: current) == 0 ? 1 : 0) : names.count)
-        f.note("Positional comparison: byte n of the left document is compared with byte n of the right one. Unsaved edits are included.")
+        f.popup("mode", label: "Mode:", items: [CompareMode.smart.title, CompareMode.positional.title],
+                selected: UserDefaults.standard.integer(forKey: "compareMode"))
+        f.note("Smart compare re-aligns after inserted or deleted bytes, so one insertion is one difference. Positional compares byte n with byte n. Unsaved edits are included.")
         f.run(on: window, validate: {
             if f.index("left") == f.index("right") && f.index("left") < docs.count { return "Choose two different documents." }
             return nil
@@ -94,121 +96,11 @@ enum CompareSheet {
                 guard let l else { return }
                 resolve(f.index("right")) { r in
                     guard let r else { return }
-                    completion(l, r)
+                    let m = CompareMode(rawValue: f.index("mode")) ?? .smart
+                    UserDefaults.standard.set(m.rawValue, forKey: "compareMode")
+                    completion(l, r, m)
                 }
             }
         })
-    }
-}
-
-/// Side-by-side synchronized grids for a positional comparison.
-final class CompareWindowController: NSWindowController, NSWindowDelegate {
-    static weak var current: CompareWindowController?
-    private static var strongRef: CompareWindowController?
-    let leftView = HexEditorView(), rightView = HexEditorView()
-    private var leftEditor: EditorController!, rightEditor: EditorController!
-    private var diffs: [DiffRange] = []
-    private let info = NSTextField(labelWithString: "")
-    private weak var leftDoc: HexDocument?
-    private weak var rightDoc: HexDocument?
-    private var syncing = false
-
-    static func show(left: HexDocument, right: HexDocument, diffs: [DiffRange]) {
-        let wc = current ?? CompareWindowController()
-        wc.configure(left: left, right: right, diffs: diffs)
-        strongRef = wc
-        current = wc
-        wc.showWindow(nil)
-    }
-
-    init() {
-        let w = DocumentWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 700), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        w.title = "Compare"
-        w.appearance = Preferences.windowAppearance
-        w.tabbingMode = .disallowed
-        w.setFrameAutosaveName("HexomenCompare")
-        super.init(window: w)
-        w.delegate = self
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    func windowWillClose(_ notification: Notification) { CompareWindowController.strongRef = nil }
-
-    private func configure(left: HexDocument, right: HexDocument, diffs: [DiffRange]) {
-        leftDoc = left; rightDoc = right
-        self.diffs = diffs
-        leftEditor = EditorController(model: left.model)
-        rightEditor = EditorController(model: right.model)
-        for (e, src) in [(leftEditor!, left.editor!), (rightEditor!, right.editor!)] { e.options = src.options; e.segments = src.segments; e.mode = .overwrite }
-        leftView.editor = leftEditor; rightView.editor = rightEditor
-        leftView.highlights = diffs.prefix(5000).map(\.leftRange)
-        rightView.highlights = diffs.prefix(5000).map(\.rightRange)
-        leftView.onScroll = { [weak self] r in self?.sync(from: self?.leftView, row: r) }
-        rightView.onScroll = { [weak self] r in self?.sync(from: self?.rightView, row: r) }
-        leftEditor.onSelectionChange = { [weak self] in self?.mirrorSelection(from: true) }
-        rightEditor.onSelectionChange = { [weak self] in self?.mirrorSelection(from: false) }
-        leftEditor.onContentChange = { [weak self] _ in self?.markStale() }
-        rightEditor.onContentChange = { [weak self] _ in self?.markStale() }
-
-        let lTitle = NSTextField(labelWithString: "Left: \(left.displayName ?? "") (\(left.model.length) bytes)")
-        let rTitle = NSTextField(labelWithString: "Right: \(right.displayName ?? "") (\(right.model.length) bytes)")
-        for t in [lTitle, rTitle] { t.font = NSFont.boldSystemFont(ofSize: 12); t.lineBreakMode = .byTruncatingMiddle }
-        info.stringValue = "Positional comparison — \(diffs.count) differing range\(diffs.count == 1 ? "" : "s"). Differences are highlighted in yellow."
-        info.textColor = .secondaryLabelColor
-        let prev = NSButton(title: "◀ Previous Difference", target: self, action: #selector(prevDiff))
-        let next = NSButton(title: "Next Difference ▶", target: self, action: #selector(nextDiff))
-        next.keyEquivalent = "]"; next.keyEquivalentModifierMask = [.command, .option]
-        prev.keyEquivalent = "["; prev.keyEquivalentModifierMask = [.command, .option]
-        let bar = NSStackView(views: [info, NSView(), prev, next])
-        let leftCol = NSStackView(views: [lTitle, leftView]); leftCol.orientation = .vertical; leftCol.alignment = .leading
-        let rightCol = NSStackView(views: [rTitle, rightView]); rightCol.orientation = .vertical; rightCol.alignment = .leading
-        for (c, v) in [(leftCol, leftView), (rightCol, rightView)] { v.widthAnchor.constraint(equalTo: c.widthAnchor).isActive = true }
-        let split = NSSplitView(); split.isVertical = true; split.dividerStyle = .thin
-        split.addArrangedSubview(leftCol); split.addArrangedSubview(rightCol)
-        let stack = NSStackView(views: [bar, split])
-        stack.orientation = .vertical; stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
-        bar.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -16).isActive = true
-        split.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -16).isActive = true
-        window?.contentView = stack
-        window?.title = "Compare — \(left.displayName ?? "") ↔ \(right.displayName ?? "")"
-        leftView.setAccessibilityIdentifier("compareLeft"); rightView.setAccessibilityIdentifier("compareRight")
-    }
-
-    private func markStale() {
-        info.stringValue = "The documents changed since this comparison. Run Analysis ▸ Compare again to refresh."
-        info.textColor = .systemOrange
-    }
-
-    private func sync(from v: HexEditorView?, row: Int64) {
-        guard !syncing, let v else { return }
-        syncing = true
-        (v === leftView ? rightView : leftView).scroll(toRow: row, notify: false)
-        syncing = false
-    }
-
-    private func mirrorSelection(from left: Bool) {
-        guard !syncing else { return }
-        syncing = true
-        let src = left ? leftEditor! : rightEditor!, dst = left ? rightEditor! : leftEditor!
-        dst.setSelection(src.selection.clamped(to: dst.length))
-        leftView.needsDisplay = true; rightView.needsDisplay = true
-        syncing = false
-    }
-
-    func reveal(offset: Int64) {
-        guard let d = diffs.first(where: { $0.leftOffset == offset }) ?? diffs.first(where: { $0.leftRange.contains(offset) }) else { return }
-        leftEditor.select(range: d.leftLength > 0 ? d.leftRange : d.leftOffset..<d.leftOffset)
-        rightEditor.select(range: d.rightLength > 0 ? d.rightRange : d.rightOffset..<d.rightOffset)
-        leftView.ensureCaretVisible(); rightView.ensureCaretVisible()
-    }
-
-    @objc private func nextDiff() {
-        guard let d = diffs.nextDiff(after: leftEditor.selection.isEmpty ? leftEditor.caret : leftEditor.selection.range.lowerBound) else { NSSound.beep(); return }
-        reveal(offset: d.leftOffset)
-    }
-    @objc private func prevDiff() {
-        guard let d = diffs.previousDiff(before: leftEditor.selection.isEmpty ? leftEditor.caret : leftEditor.selection.range.lowerBound) else { NSSound.beep(); return }
-        reveal(offset: d.leftOffset)
     }
 }

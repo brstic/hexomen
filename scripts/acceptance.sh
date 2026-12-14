@@ -162,8 +162,23 @@ F=$(fresh sixteen.bin); run "$F" "key:cmd+shift+t;wait:0.8"
 expect "Statistics: 16 bytes, 16 distinct" "statsSummary=Document: 16 bytes, 16 distinct"
 F=$(fresh calib-a.bin); run "$F" "compareWith:$WORK/calib-b.bin;wait:1.5"
 expect "compare 1 MiB calibration BINs: 2 ranges" "^compareRows=2$"
-expect "first range 0x120 length 2" "^diff=288,2,288,2$"
-expect "second range 0xFFF00 length 1" "^diff=1048320,1,1048320,1$"
+expect "first range 0x120 length 2" "^diff=288,2,288,2,changed$"
+expect "second range 0xFFF00 length 1" "^diff=1048320,1,1048320,1,changed$"
+python3 - "$WORK" <<'PY'
+import sys, random
+d=sys.argv[1]; r=random.Random(5)
+a=bytearray(r.getrandbits(8) for _ in range(64*1024)); b=bytearray(a)
+b[0x40:0x44]=b'\xDE\xAD\xBE\xEF'; b[0x120:0x120]=b'INSERTED-24-BYTES-HERE!!'; del b[0x2000:0x2040]; b[0x8000]^=0xFF
+open(d+'/cmp-a.bin','wb').write(a); open(d+'/cmp-b.bin','wb').write(b)
+PY
+F=$(fresh cmp-a.bin); run "$F" "compareWith:$WORK/cmp-b.bin;wait:1.5;compareNext;wait:0.3"
+expect "smart compare: insertion + deletion + 2 changes = exactly 4 differences" "^compareRows=4$"
+expect "smart compare: 24 inserted bytes" "^diff=288,0,288,24,inserted$"
+expect "smart compare: 64 deleted bytes re-aligned" "^diff=8168,64,8192,0,deleted$"
+expect "smart compare: change after both shifts found at the right offsets" "^diff=32808,1,32768,1,changed$"
+expect "compare window navigates to difference 2 of 4" "compareIndex=2 compareMode=Smart"
+F=$(fresh cmp-a.bin); run "$F" "compareWithPositional:$WORK/cmp-b.bin;wait:1.5"
+expect "positional mode still available (insertion shifts everything)" "^compareRows=([5-9][0-9]|[1-9][0-9][0-9]+)$"
 F=$(fresh calib-a.bin); run "$F" "click:500;keys:00;compareWith:$WORK/calib-a.bin;wait:1.5"
 expect "compare includes unsaved edits" "^compareRows=1$"
 

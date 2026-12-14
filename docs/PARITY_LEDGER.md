@@ -64,7 +64,7 @@ Accessibility API). `X:` marks a check in ax-uitest.
 | Bookmarks ⇧⌘0…9 / ⌘0…9 tracked through edits | `adjust(bookmarks)` | insert moves, delete removes, undo restores | U: testBookmarksTrackEdits | — |
 | Fixed-size lock (prominent, .bin default option) | status bar flag + Settings | rejects any length change | U + A | — |
 | Find: Text/Hex/Integer/Float, directions, scope, Find All, Replace | `NeedleBuilder`, `ByteSearcher`, FindSheet | streaming with owned-start chunks (no duplicate boundary hits) | U: SearchTests; A: Search | — |
-| Compare: positional, coalesced, tail, side by side, prev/next, unsaved edits | `PositionalCompare`, CompareWindow | synced grids, yellow highlights | U + A: calibration BINs | — |
+| Compare: positional and smart (alignment-aware), coalesced, tails, side by side, prev/next, unsaved edits | `PositionalCompare`, `SmartCompare`, CompareWindow | changed/inserted/deleted colours, aligned synchronized scrolling, difference map, list with byte previews, counter, Copy Report, Recompare | U: SmartCompareTests (9); A: calibration BINs, insertion + deletion fixture | bounded re-align window (64 KiB) |
 | Inspector types, LE/BE, hex ints, UTC times, GUID mixed endian, editing via transactions | `Inspector/*` | invalid/insufficient states; edits are one undo unit; stops at segment end | U: InspectorTests; A: Inspector | x86 decoder limited |
 | Converter extension interface | `DataConverterPlugin` v1 | example bit-count converter loaded at launch | U | — |
 | Checksums: additive, CRC catalogue + custom, MD2/MD4/MD5/SHA-1/256/384/512 | `Analysis/*` | one pass for all selected algorithms | U: check values; A: CBF43926 / E3069283 / 29B1 | HxD name mapping |

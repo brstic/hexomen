@@ -129,7 +129,7 @@ final class ResultsPanel: NSView {
     let tabs = NSTabView()
     let search = ResultsTable(columns: [("Offset", 130), ("Length", 70), ("Context", 420)], identifier: "searchResults")
     let checksums = ResultsTable(columns: [("Algorithm", 220), ("Result", 420), ("Range", 220)], identifier: "checksumResults")
-    let compare = ResultsTable(columns: [("Left offset", 130), ("Left length", 90), ("Right offset", 130), ("Right length", 90)], identifier: "compareResults")
+    let compare = ResultsTable(columns: [("Type", 80), ("Left offset", 130), ("Left length", 90), ("Right offset", 130), ("Right length", 90)], identifier: "compareResults")
     let stats = ResultsTable(columns: [("Byte", 60), ("Count", 120), ("Percent", 90), ("Char", 60)], identifier: "statisticsResults")
     let histogram = HistogramView()
 

@@ -42,7 +42,43 @@ final class HexEditorView: NSView {
         didSet { invalidateMetrics(); needsDisplay = true }
     }
     /// Additional highlighted ranges (compare differences, search hits).
-    var highlights: [Range<Int64>] = [] { didSet { needsDisplay = true } }
+    var highlights: [Range<Int64>] = [] { didSet { highlightIndex = highlights.sorted { $0.lowerBound < $1.lowerBound }; needsDisplay = true } }
+    /// Coloured highlights (e.g. compare differences), any number; looked up by binary search.
+    struct ColoredRange { var range: Range<Int64>; var color: NSColor }
+    var coloredHighlights: [ColoredRange] = [] { didSet { coloredIndex = coloredHighlights.filter { !$0.range.isEmpty }.sorted { $0.range.lowerBound < $1.range.lowerBound }; needsDisplay = true } }
+    /// Zero-width markers drawn as a bar before the byte at each offset (e.g. "bytes inserted on the other side here").
+    var insertionMarkers: [(offset: Int64, color: NSColor)] = [] { didSet { insertionMarkers.sort { $0.offset < $1.offset }; needsDisplay = true } }
+    private var highlightIndex: [Range<Int64>] = []
+    private var coloredIndex: [ColoredRange] = []
+
+    /// Highlight colour for a byte, if any (binary search; ranges are sorted and non-overlapping).
+    func highlightColor(at o: Int64) -> NSColor? {
+        var lo = 0, hi = coloredIndex.count - 1
+        while lo <= hi {
+            let m = (lo + hi) / 2
+            let r = coloredIndex[m].range
+            if r.contains(o) { return coloredIndex[m].color }
+            if o < r.lowerBound { hi = m - 1 } else { lo = m + 1 }
+        }
+        lo = 0; hi = highlightIndex.count - 1
+        while lo <= hi {
+            let m = (lo + hi) / 2
+            let r = highlightIndex[m]
+            if r.contains(o) { return NSColor.systemYellow.withAlphaComponent(0.35) }
+            if o < r.lowerBound { hi = m - 1 } else { lo = m + 1 }
+        }
+        return nil
+    }
+
+    private func insertionMarker(at o: Int64) -> NSColor? {
+        var lo = 0, hi = insertionMarkers.count - 1
+        while lo <= hi {
+            let m = (lo + hi) / 2
+            if insertionMarkers[m].offset == o { return insertionMarkers[m].color }
+            if o < insertionMarkers[m].offset { hi = m - 1 } else { lo = m + 1 }
+        }
+        return nil
+    }
     var onScroll: ((Int64) -> Void)?
     var onFocusChange: ((Bool) -> Void)?
 
@@ -344,18 +380,25 @@ final class HexEditorView: NSView {
         // Selection & highlight backgrounds
         for c in first..<max(first, end) {
             let o = info.offsetOfColumn0 + Int64(c)
+            if let mk = insertionMarker(at: o) {
+                mk.setFill()
+                if showHex { NSRect(x: hexX(c) - 3, y: y, width: 2.5, height: rowH).fill() }
+                if showText { NSRect(x: textX(c) - 1.5, y: y, width: 2.5, height: rowH).fill() }
+            }
             let inSel = sel.contains(o)
-            let inHi = !inSel && highlights.contains { $0.contains(o) }
+            let hiColor = inSel ? nil : highlightColor(at: o)
+            let inHi = hiColor != nil
             guard inSel || inHi else { continue }
             let joinNext = c + 1 < end && (sel.contains(o + 1) == inSel) && (c + 1) % group != 0
             if showHex {
-                let w = charW * 2 + (c + 1 < end && (inSel ? sel.contains(o + 1) : highlights.contains { $0.contains(o + 1) }) ? charW * (joinNext || (c + 1) % group == 0 ? 1 : 0) : 0)
-                let col: NSColor = inHi ? NSColor.systemYellow.withAlphaComponent(0.35) : (hexPaneActive ? activeSel : inactiveSel)
+                let nextSame = c + 1 < end && (inSel ? sel.contains(o + 1) : highlightColor(at: o + 1) != nil)
+                let w = charW * 2 + (nextSame ? charW * (joinNext || (c + 1) % group == 0 ? 1 : 0) : 0)
+                let col: NSColor = hiColor ?? (hexPaneActive ? activeSel : inactiveSel)
                 col.setFill()
                 NSRect(x: hexX(c), y: y, width: w, height: rowH).fill()
             }
             if showText {
-                let col: NSColor = inHi ? NSColor.systemYellow.withAlphaComponent(0.35) : (!hexPaneActive ? activeSel : inactiveSel)
+                let col: NSColor = hiColor ?? (!hexPaneActive ? activeSel : inactiveSel)
                 col.setFill()
                 NSRect(x: textX(c), y: y, width: charW, height: rowH).fill()
             }

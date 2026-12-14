@@ -191,7 +191,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     private func layoutDidChange() {
         hexView.invalidateMetrics()
-        hexView.highlights = (editor.inspectorHighlight.map { [$0] } ?? []) + currentCompareHighlights()
+        hexView.highlights = editor.inspectorHighlight.map { [$0] } ?? []
+        hexView.coloredHighlights = compareDiffs.compactMap { d in
+            d.leftLength == 0 ? nil : .init(range: d.leftRange, color: d.kind == .deleted ? CompareColors.deleted : CompareColors.changed)
+        }
+        hexView.insertionMarkers = compareDiffs.filter { $0.kind == .inserted }.map { ($0.leftOffset, CompareColors.insertedSolid) }
         statusBar.update(editor: editor)
         syncToolbar()
     }
@@ -205,9 +209,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         results.search.table.reloadData()
     }
 
-    private func currentCompareHighlights() -> [Range<Int64>] {
-        compareDiffs.prefix(5000).map { $0.leftRange }.filter { !$0.isEmpty }
-    }
 
     func windowWillClose(_ notification: Notification) {
         hexView.editor?.cancelPending()
@@ -1009,33 +1010,32 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     @objc func compareDocuments(_ sender: Any?) {
-        CompareSheet.run(on: window, current: doc) { [weak self] left, right in
-            self?.runCompare(left: left, right: right)
+        CompareSheet.run(on: window, current: doc) { [weak self] left, right, mode in
+            self?.runCompare(left: left, right: right, mode: mode)
         }
     }
 
-    func runCompare(left: HexDocument, right: HexDocument) {
-        let a = left.model.snapshot(), b = right.model.snapshot()
-        JobRunner.run(title: "Comparing", owner: self, work: { c, p in try PositionalCompare.compare(a.table, b.table, cancel: c, progress: p) }) { [weak self] r in
-            guard let self else { return }
-            switch r {
-            case let .failure(e): if case ByteSourceError.cancelled = e { self.statusBar.showMessage("Compare cancelled.") } else { self.present(e) }
-            case let .success((ranges, truncated)):
-                let lwc = left.windowControllers.first as? DocumentWindowController
-                lwc?.compareDiffs = ranges
-                lwc?.compareOther = right
-                lwc?.hexView.highlights = lwc?.currentCompareHighlights() ?? []
-                let target = lwc ?? self
-                target.results.compare.rows = ranges.map { d in
-                    ResultRow(columns: [left.editor.formatOffset(d.leftOffset), "\(d.leftLength)", right.editor.formatOffset(d.rightOffset), "\(d.rightLength)"],
-                              range: d.leftRange, revision: a.revision, document: left, copyText: "\(d.leftOffset)\t\(d.leftLength)\t\(d.rightOffset)\t\(d.rightLength)")
-                }
-                target.results.compare.summary.stringValue = "Positional comparison (byte n ↔ byte n) of “\(left.displayName ?? "")” (left) and “\(right.displayName ?? "")” (right): \(ranges.count)\(truncated ? "+" : "") differing ranges, sizes \(a.table.count) and \(b.table.count) bytes. An insertion shifts all later bytes in this mode."
-                target.setResultsVisible(true)
-                target.results.show("compare")
-                CompareWindowController.show(left: left, right: right, diffs: ranges)
-            }
+    func runCompare(left: HexDocument, right: HexDocument, mode: CompareMode = .smart) {
+        CompareWindowController.run(left: left, right: right, mode: mode)
+    }
+
+    /// Shows a finished comparison in this (left) document's window: coloured highlights, the
+    /// Compare results tab, and ⌥⌘] / ⌥⌘[ navigation.
+    func showCompareResults(_ ranges: [DiffRange], truncated: Bool, left: HexDocument, right: HexDocument, mode: CompareMode) {
+        compareDiffs = ranges
+        compareOther = right
+        layoutDidChange()
+        let s = DiffSummary(ranges)
+        results.compare.rows = ranges.prefix(200_000).map { d in
+            ResultRow(columns: [CompareColors.name(d.kind), left.editor.formatOffset(d.leftOffset), "\(d.leftLength)", right.editor.formatOffset(d.rightOffset), "\(d.rightLength)"],
+                      range: d.leftLength > 0 ? d.leftRange : d.leftOffset..<d.leftOffset, revision: left.model.revision, document: left,
+                      copyText: "\(CompareColors.name(d.kind))\t\(d.leftOffset)\t\(d.leftLength)\t\(d.rightOffset)\t\(d.rightLength)")
         }
+        results.compare.summary.stringValue = ranges.isEmpty
+            ? "“\(left.displayName ?? "")” and “\(right.displayName ?? "")” are identical."
+            : "\(mode.shortTitle) compare with “\(right.displayName ?? "")”: \(s.ranges)\(truncated ? "+" : "") differences (\(s.changedRanges) changed, \(s.insertedRanges) inserted, \(s.deletedRanges) deleted). Double-click to show it side by side."
+        setResultsVisible(true)
+        results.show("compare")
     }
 
     private func activateCompareRow(_ row: ResultRow) {

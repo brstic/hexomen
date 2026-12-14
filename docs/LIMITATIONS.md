@@ -33,7 +33,7 @@ Everything else in the plan is implemented and covered by passing automated chec
 | Live disk writes, live process-memory editing, secure file shredder | Out of scope for this release (as specified). Offline Mach-O/ELF core snapshots open read-only with folded unmapped regions. |
 | Windows plug-in DLLs | Not supported (out of scope). A native versioned `DataConverterPlugin` interface with an example converter is provided. |
 | HxD checksum preset names | CRC presets use reveng catalogue names. Mapping HxD's generic names ("CRC-16", "CRC-16 CCITT", "Checksum-n") to exact parameters needs a golden result from HxD. |
-| Alignment-aware compare | Only positional compare (labelled as such in the UI). |
+| Compare alignment | Smart compare re-aligns within a 64 KiB window using 16-byte anchors. Changes that move data further than that, or files with no 16-byte overlap, are reported as changed blocks. Positional mode is also available. |
 | Localization | UI strings are English. Menus and form sheets go through `NSLocalizedString` (`en.lproj/Localizable.strings`); a few panel and status strings are still literal. |
 | Update checking | Not implemented (distribution channel undecided). |
 | Sandbox | The shipped target is not sandboxed: raw devices and arbitrary save locations need it. Security-scoped access is still started and stopped across the document lifetime for sandboxed variants. |
